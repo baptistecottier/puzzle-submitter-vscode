@@ -29,14 +29,14 @@ test('symbol: fast and slow full solves, one part only, unsolved', () => {
   assert.equal(symbol(day('1', 2, 12)), '▓');
   assert.equal(symbol(day('1', 2)), '▓'); // solved, never timed
   assert.equal(symbol(day('1', 1, 0.1)), '░');
-  assert.equal(symbol(day('1', 0)), ' ');
-  assert.equal(symbol(undefined), ' ');
+  assert.equal(symbol(day('1', 0)), '\u00a0');
+  assert.equal(symbol(undefined), '\u00a0');
 });
 
 test('strip: blocks of five, a numbered event keeps days at their own position', () => {
-  assert.equal(strip([day('1', 2, 1), day('2', 2, 1), day('4', 1), day('7', 2, 30)]), '`██ ░ ` ` ▓`');
+  assert.equal(strip([day('1', 2, 1), day('2', 2, 1), day('4', 1), day('7', 2, 30)]), '`██\u00a0░\u00a0` `\u00a0▓`');
   // a non-numbered event is listed as it comes
-  assert.equal(strip([day('a', 2, 1), day('b', 0)]), '`█ `');
+  assert.equal(strip([day('a', 2, 1), day('b', 0)]), '`█\u00a0`');
 });
 
 test('renderScoreboard: one row per event, stars and total time', () => {
@@ -50,8 +50,9 @@ test('renderScoreboard: one row per event, stars and total time', () => {
   const lines = board.split('\n');
   assert.equal(lines[0], '<!-- scoreboard:start -->');
   assert.equal(lines[lines.length - 1], '<!-- scoreboard:end -->');
-  assert.ok(lines.includes('| 2024 | `█░ ` | 3/6 | 2.5 s |'), board); // 0.5 s + 2 s
+  assert.ok(lines.includes('| 2024 | `█░\u00a0` | 3/6 | 2.5 s |'), board); // 0.5 s + 2 s
   assert.ok(lines.includes('| 2023 | `▓` | 2/2 |  |'), board); // never timed: no total
+  assert.ok(board.includes('`\u00a0` not solved'), board);
   assert.match(board, /Python 3\.13 · Apple M3 · 18 November 2026<\/sub>/);
 });
 

@@ -66,8 +66,11 @@ export interface ScoreboardRow {
 /** Solved in under this many seconds earns the full block. */
 export const FAST_SECONDS = 10;
 
+/** An unsolved puzzle: a non-breaking space, as Markdown previews collapse ordinary ones. */
+export const UNSOLVED = '\u00a0';
+
 export function symbol(day: ScoreboardDay | undefined): string {
-  if (!day || day.solved === 0) return ' ';
+  if (!day || day.solved === 0) return UNSOLVED;
   if (day.solved < day.parts) return '░';
   return day.seconds !== undefined && day.seconds < FAST_SECONDS ? '█' : '▓';
 }
@@ -108,7 +111,7 @@ export function renderScoreboard(rows: ScoreboardRow[], footer: string): string 
     '| :-- | :-- | --: | --: |',
     ...table,
     '',
-    `<sub>\`█\` solved in under ${FAST_SECONDS} s &emsp; \`▓\` solved &emsp; \`░\` one part only &emsp; \` \` not solved<br>`,
+    `<sub>\`█\` solved in under ${FAST_SECONDS} s &emsp; \`▓\` solved &emsp; \`░\` one part only &emsp; \`${UNSOLVED}\` not solved<br>`,
     `${footer}</sub>`,
     END,
   ].join('\n');
