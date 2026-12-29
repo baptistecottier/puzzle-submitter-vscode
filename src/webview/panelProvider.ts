@@ -8,8 +8,10 @@ import { peekSite, promptAndSaveSite } from '../core/siteResolver';
 import { clearToken, getToken, requireToken } from '../core/auth';
 import { changeToken } from '../core/accountSwitch';
 import { getConfiguredRunCommand, runCommandForAnswer } from '../core/runCommand';
-import { resolvePythonInterpreter, resolveSolverTimeoutSeconds } from '../core/pythonInterpreter';
-import { canRunSolver, runPythonSolver, SolverError } from '../core/pythonRunner';
+import { resolveSolverRunner, resolveSolverTimeoutSeconds } from '../core/pythonInterpreter';
+import { canRunSolver, SolverError } from '../core/pythonRunner';
+import { runSolver } from '../core/solverRunner';
+import { isExternalSolution } from '../core/externalRunner';
 import { maxPartFor } from '../core/puzzleParts';
 import { nextUnsolvedPart } from '../core/progress';
 import { confirmResend, guardSubmit } from '../core/submitGuard';
@@ -213,7 +215,8 @@ export class PuzzleSubmitterViewProvider implements vscode.WebviewViewProvider {
       }
       // Another file of the same puzzle (its .rs twin, say) doesn't replace a Python
       // solution the panel can run.
-      if (!samePuzzle || !this.solutionFile?.endsWith('.py') || file.fsPath.endsWith('.py')) this.solutionFile = file.fsPath;
+      // With a run command set, every language runs, so the file just opened is the one.
+      if (!samePuzzle || !this.solutionFile?.endsWith('.py') || file.fsPath.endsWith('.py') || getConfiguredRunCommand(editorFolder)) this.solutionFile = file.fsPath;
       this.provider = provider;
       this.folder = editorFolder;
     } else {
@@ -263,7 +266,8 @@ export class PuzzleSubmitterViewProvider implements vscode.WebviewViewProvider {
     const inputParts = this.ctx ? readLocalInput(folder, this.provider.id, this.ctx) : undefined;
     const currentPartText = this.ctx ? inputParts?.[String(this.ctx.part)] : undefined;
     const hasToken = this.provider.submit ? Boolean(await getToken(this.extensionContext.secrets, this.provider)) : false;
-    const supportsSolver = this.solutionFile ? canRunSolver(this.provider, this.ctx, this.solutionFile) : false;
+    const runCommand = getConfiguredRunCommand(folder);
+    const supportsSolver = this.solutionFile ? canRunSolver(this.provider, this.ctx, this.solutionFile, runCommand) : false;
     const examples = supportsSolver && this.ctx ? this.examplesState(folder, this.ctx) : undefined;
 
     return {
@@ -294,7 +298,8 @@ export class PuzzleSubmitterViewProvider implements vscode.WebviewViewProvider {
         this.solutionFile && this.ctx && this.exampleRuns?.key === this.exampleRunsKey(this.solutionFile, this.ctx)
           ? this.exampleRuns.runs
           : undefined,
-      hasRunCommand: Boolean(getConfiguredRunCommand(folder)),
+      // For a file in another language the command is the solver, behind the usual Run buttons.
+      hasRunCommand: Boolean(runCommand) && !(supportsSolver && this.solutionFile && isExternalSolution(this.solutionFile)),
       lastResult: this.lastResult,
       history: this.ctx ? getSubmissionHistory(this.extensionContext.workspaceState, this.provider, this.ctx) : [],
       runOnSave: this.runOnSave,
@@ -528,9 +533,8 @@ export class PuzzleSubmitterViewProvider implements vscode.WebviewViewProvider {
     this.solverCancelRequested = false;
     await this.postState(); // shows the Cancel button before the run actually starts
     try {
-      const pythonPath = resolvePythonInterpreter(folder);
-      const { parts, output } = await runPythonSolver(
-        pythonPath,
+      const { parts, output } = await runSolver(
+        resolveSolverRunner(folder, solutionFile, this.ctx),
         solutionFile,
         inputParts,
         this.provider.solverInputShape,
@@ -686,7 +690,7 @@ export class PuzzleSubmitterViewProvider implements vscode.WebviewViewProvider {
     await this.postState();
     try {
       const runs = await runExamples(
-        resolvePythonInterpreter(folder),
+        resolveSolverRunner(folder, solutionFile, ctx),
         solutionFile,
         shape,
         examples,

@@ -38,8 +38,8 @@ ${provider.puzzleUrl(ctx)}
 """
 
 
-def preprocessing(data):
-    return data
+def preprocessing(puzzle_input):
+    return puzzle_input
 
 
 def solver(data):

@@ -2,7 +2,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { FetchedExamples, PuzzleContext, PuzzleExample, PuzzleInputParts, PuzzleProvider, SiteId, SolverInputShape } from '../types';
-import { runPythonSolver } from './pythonRunner';
+import { ExternalRunner } from './externalRunner';
+import { runSolver } from './solverRunner';
 
 export type ExampleRun = { index: number; expected: string; extra?: Record<string, unknown> } & (
   | { status: 'pass' | 'fail'; computed: string; output: string }
@@ -146,9 +147,9 @@ function exampleInput(
 
 /** Runs solver() once per example that has an expected answer for `part`, comparing
  * against it. A crash or timeout on one example is recorded as that example's result and
- * the rest still run; a cancellation (see runPythonSolver's onSpawn) stops them all. */
+ * the rest still run; a cancellation (see runSolver's onSpawn) stops them all. */
 export async function runExamples(
-  pythonPath: string,
+  runner: string | ExternalRunner,
   solutionFile: string,
   shape: SolverInputShape,
   examples: PuzzleExample[],
@@ -170,8 +171,8 @@ export async function runExamples(
       continue;
     }
     try {
-      const { parts, output } = await runPythonSolver(
-        pythonPath,
+      const { parts, output } = await runSolver(
+        runner,
         solutionFile,
         inputs,
         shape,

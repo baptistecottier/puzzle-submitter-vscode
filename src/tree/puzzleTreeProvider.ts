@@ -5,9 +5,12 @@ import { editorFileUri } from '../core/editorFile';
 import { PuzzleContext, PuzzleProvider } from '../types';
 import { providers } from '../providers';
 import { peekSite } from '../core/siteResolver';
-import { canRunSolver, runPythonSolver } from '../core/pythonRunner';
+import { canRunSolver } from '../core/pythonRunner';
+import { runSolver } from '../core/solverRunner';
+import { EXTERNAL_EXTENSIONS, isExternalSolution } from '../core/externalRunner';
+import { getConfiguredRunCommand } from '../core/runCommand';
 import { maxPartFor } from '../core/puzzleParts';
-import { resolvePythonInterpreter, resolveSolverTimeoutSeconds } from '../core/pythonInterpreter';
+import { resolvePythonInterpreter, resolveSolverRunner, resolveSolverTimeoutSeconds } from '../core/pythonInterpreter';
 import { ensureLocalInput } from '../core/ensureInput';
 import { benchmarkGridosPart, benchmarkPart, PartBenchmark } from '../core/benchmark';
 import { isGridosGroup } from '../providers/everybodycodes';
@@ -60,7 +63,7 @@ const FILTER_LABELS: Record<SolvedFilter, string> = { all: 'All', unsolved: 'Uns
 
 /**
  * Browsable event → quest → part tree, populated by scanning the workspace for .py
- * files the current site's provider recognizes (not from any "list all puzzles" API —
+ * files (and, with a run command set, source files in other languages) the current site's provider recognizes (not from any "list all puzzles" API —
  * none exists uniformly). "Run all" at the quest/event level is a local, offline
  * benchmark against recorded answers (see core/benchmark.ts) — never a submission.
  * Submitting stays a deliberate, per-part action (submitPart below), on purpose: see
@@ -139,10 +142,14 @@ export class PuzzleTreeProvider implements vscode.TreeDataProvider<TreeNode> {
     if (!this.provider || !this.folder) return;
     this.times = getTimes(this.extensionContext.workspaceState, this.provider.id);
 
+    // .rules: Everybody Codes GridOS programs (core/gridos.ts), alongside Python solutions.
+    // With a run command set, the sources in other languages too — and a puzzle written in
+    // both is run through the command, which is why it was set.
+    const withCommand = Boolean(this.runCommand());
+    const extensions = ['py', 'rules', ...(withCommand ? EXTERNAL_EXTENSIONS : [])].join(',');
     const files = await vscode.workspace.findFiles(
-      // .rules: Everybody Codes GridOS programs (core/gridos.ts), alongside Python solutions.
-      new vscode.RelativePattern(this.folder, '**/*.{py,rules}'),
-      new vscode.RelativePattern(this.folder, '**/{.venv,node_modules,__pycache__}/**')
+      new vscode.RelativePattern(this.folder, `**/*.{${extensions}}`),
+      new vscode.RelativePattern(this.folder, '**/{.venv,node_modules,__pycache__,target}/**')
     );
     for (const file of files) {
       const relative = vscode.workspace.asRelativePath(file, false);
@@ -150,8 +157,16 @@ export class PuzzleTreeProvider implements vscode.TreeDataProvider<TreeNode> {
       if (!ctx) continue;
       if (!this.quests.has(ctx.group)) this.quests.set(ctx.group, new Map());
       const perGroup = this.quests.get(ctx.group);
-      if (perGroup && !perGroup.has(ctx.index)) perGroup.set(ctx.index, { filePath: file.fsPath });
+      const known = perGroup?.get(ctx.index);
+      if (perGroup && (!known || (withCommand && isExternalSolution(file.fsPath) && !isExternalSolution(known.filePath)))) {
+        perGroup.set(ctx.index, { filePath: file.fsPath });
+      }
     }
+  }
+
+  /** The configured `puzzleSubmitter.runCommand` of this tree's workspace folder, if any. */
+  private runCommand(): string {
+    return this.folder ? getConfiguredRunCommand(this.folder) : '';
   }
 
   getTreeItem(node: TreeNode): vscode.TreeItem {
@@ -179,7 +194,7 @@ export class PuzzleTreeProvider implements vscode.TreeDataProvider<TreeNode> {
       );
       const ctx: PuzzleContext = { group: node.group, index: node.index, part: 1 };
       const gridos = this.provider.id === 'everybodycodes' && isGridosGroup(node.group);
-      item.contextValue = gridos || canRunSolver(this.provider, ctx, node.filePath)
+      item.contextValue = gridos || canRunSolver(this.provider, ctx, node.filePath, this.runCommand())
         ? 'puzzleSubmitter.quest'
         : 'puzzleSubmitter.quest.readonly';
       item.resourceUri = vscode.Uri.file(node.filePath);
@@ -644,7 +659,7 @@ export class PuzzleTreeProvider implements vscode.TreeDataProvider<TreeNode> {
           // Examples for every part visible on the site — part 1, plus each part whose
           // previous part is now recorded solved (the reference fetch above just filled
           // that in). Cached ones aren't fetched again until another part unlocks.
-          if (token && provider.fetchExamples && canRunSolver(provider, ctx, filePath)) {
+          if (token && provider.fetchExamples && canRunSolver(provider, ctx, filePath, getConfiguredRunCommand(folder))) {
             const visibleParts = Math.min(maxPartFor(provider, ctx), getSolvedParts(state, provider, ctx).length + 1);
             if (needsExampleFetch(readExamples(folder, provider.id, ctx), visibleParts)) {
               try {
@@ -787,8 +802,8 @@ export class PuzzleTreeProvider implements vscode.TreeDataProvider<TreeNode> {
   ): Promise<Tally> {
     const tally: Tally = { match: 0, mismatch: 0, other: 0 };
     if (!this.provider || !this.folder) return tally;
-    const pythonPath = resolvePythonInterpreter(this.folder);
     const timeoutSeconds = resolveSolverTimeoutSeconds(this.folder);
+    const runCommand = this.runCommand();
     const max = maxPartFor(this.provider, { group, index, part: 1 });
     let failed = false;
     let seconds: number | undefined; // of the last part's run, which went through every part
@@ -798,12 +813,12 @@ export class PuzzleTreeProvider implements vscode.TreeDataProvider<TreeNode> {
       const gridos = this.provider.id === 'everybodycodes' && isGridosGroup(group);
       const result = gridos
         ? benchmarkGridosPart(this.provider, ctx, filePath, this.folder)
-        : canRunSolver(this.provider, ctx, filePath)
+        : canRunSolver(this.provider, ctx, filePath, runCommand)
         ? await benchmarkPart(
             this.provider,
             ctx,
             filePath,
-            pythonPath,
+            resolveSolverRunner(this.folder, filePath, ctx),
             timeoutSeconds,
             this.folder,
             this.extensionContext.workspaceState,
@@ -890,16 +905,15 @@ export class PuzzleTreeProvider implements vscode.TreeDataProvider<TreeNode> {
     const cached = this.partResults.get(partKey(node.group, node.index, node.part));
     let prefill: string | undefined = cached && 'computed' in cached ? cached.computed : undefined;
 
-    if (prefill === undefined && canRunSolver(provider, ctx, node.filePath)) {
+    if (prefill === undefined && canRunSolver(provider, ctx, node.filePath, getConfiguredRunCommand(folder))) {
       prefill = await vscode.window.withProgress(
         { location: vscode.ProgressLocation.Notification, title: `Puzzle Submitter: preparing answer for ${provider.itemNoun} ${node.index} part ${node.part}…` },
         async () => {
           const inputParts = await ensureLocalInput(provider, ctx, folder, this.extensionContext.secrets);
           if (!inputParts?.[String(node.part)] || !provider.solverInputShape) return undefined;
           try {
-            const pythonPath = resolvePythonInterpreter(folder);
-            const { parts } = await runPythonSolver(
-              pythonPath,
+            const { parts } = await runSolver(
+              resolveSolverRunner(folder, node.filePath, ctx),
               node.filePath,
               inputParts,
               provider.solverInputShape,

@@ -2,7 +2,8 @@ import * as fs from 'node:fs';
 import * as vscode from 'vscode';
 import { PuzzleContext, PuzzleProvider } from '../types';
 import { readLocalInput } from './localInput';
-import { runPythonSolver } from './pythonRunner';
+import { ExternalRunner } from './externalRunner';
+import { runSolver } from './solverRunner';
 import { markSolved } from './progress';
 import { referenceAnswer } from './publishedAnswers';
 import { GRIDOS_TARGETS, gridosPartDir, listGridosRules, parseGridosPart, runGridos } from './gridos';
@@ -25,7 +26,7 @@ export async function benchmarkPart(
   provider: PuzzleProvider,
   ctx: PuzzleContext,
   solutionFile: string,
-  pythonPath: string,
+  runner: string | ExternalRunner,
   timeoutSeconds: number,
   folder: vscode.WorkspaceFolder,
   workspaceState: vscode.Memento,
@@ -46,8 +47,8 @@ export async function benchmarkPart(
 
   try {
     let cancelSub: vscode.Disposable | undefined;
-    const { parts, seconds } = await runPythonSolver(
-      pythonPath,
+    const { parts, seconds } = await runSolver(
+      runner,
       solutionFile,
       inputParts,
       provider.solverInputShape,

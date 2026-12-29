@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { PuzzleContext, PuzzleInputParts, PuzzleProvider, SolverInputShape } from '../types';
+import { isExternalSolution } from './externalRunner';
 
 const MARKER = '__PUZZLE_SUBMITTER_RESULT__';
 const INPUT_MARKER = '__PUZZLE_SUBMITTER_INPUT__';
@@ -10,15 +11,21 @@ const TIME_MARKER = '__PUZZLE_SUBMITTER_SECONDS__';
 const MAX_OUTPUT_BYTES = 10 * 1024 * 1024;
 
 /** Whether "Run solver()" applies to this file/context: the provider declares a calling
- * shape, the file is Python, and (for providers where it varies per puzzle, e.g. Everybody
+ * shape, the file is Python (or another language, with a `runCommand` configured), and (for providers where it varies per puzzle, e.g. Everybody
  * Codes' GridOS) the provider itself confirms this specific context supports it. */
-export function canRunSolver(provider: PuzzleProvider, ctx: PuzzleContext | undefined, filePath: string): boolean {
-  if (!provider.solverInputShape || !filePath.endsWith('.py')) return false;
+export function canRunSolver(
+  provider: PuzzleProvider,
+  ctx: PuzzleContext | undefined,
+  filePath: string,
+  runCommand?: string
+): boolean {
+  if (!provider.solverInputShape) return false;
+  if (!filePath.endsWith('.py') && !(runCommand && isExternalSolution(filePath))) return false;
   if (!ctx) return true;
   return provider.supportsRunner ? provider.supportsRunner(ctx) : true;
 }
 
-// Mirrors this project's own preprocessing(data)/solver(data) convention
+// Mirrors this project's own preprocessing(puzzle_input)/solver(data) convention
 // (pythonfw/aocp.py, everybodycodes/scripts/ec.py, codyssi.py, ...). Two calling shapes:
 // 'text' hands solver() the single relevant part's raw string (aocp.py's convention) —
 // here, preprocessing()'s result is unpacked into solver(*args) only when it's

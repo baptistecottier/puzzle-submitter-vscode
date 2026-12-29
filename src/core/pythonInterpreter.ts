@@ -1,6 +1,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { PuzzleContext } from '../types';
+import { ExternalRunner, isExternalSolution } from './externalRunner';
+import { getConfiguredRunCommand } from './runCommand';
 
 /**
  * Picks which `python` to run solver files with: an explicit
@@ -18,6 +21,16 @@ export function resolvePythonInterpreter(folder: vscode.WorkspaceFolder): string
     return venvPython;
   }
   return 'python3';
+}
+
+/** What runs `solutionFile`: the Python interpreter for a Python file, or — for a source
+ * file in another language, once `puzzleSubmitter.runCommand` is set — that command. */
+export function resolveSolverRunner(folder: vscode.WorkspaceFolder, solutionFile: string, ctx: PuzzleContext): string | ExternalRunner {
+  const command = getConfiguredRunCommand(folder);
+  const allParts = vscode.workspace.getConfiguration('puzzleSubmitter', folder).get<boolean>('runCommandAllParts', false);
+  return command && !solutionFile.endsWith('.py') && isExternalSolution(solutionFile)
+    ? { command, ctx, allParts }
+    : resolvePythonInterpreter(folder);
 }
 
 /** How long a single preprocessing()/solver() run is allowed before it's killed — see

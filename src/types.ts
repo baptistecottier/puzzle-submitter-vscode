@@ -1,4 +1,4 @@
-export type SiteId = 'aoc' | 'everybodycodes' | 'codyssi' | 'i18n-puzzles' | 'codingquest' | 'systemscheck';
+export type SiteId = 'aoc' | 'everybodycodes' | 'codyssi' | 'i18n-puzzles' | 'codingquest' | 'systemscheck' | 'flipflop';
 
 export interface PuzzleContext {
   /** Event year, story number, etc. — whatever the site groups puzzles by. Empty string if the site has none (e.g. i18n-puzzles). */
@@ -42,7 +42,7 @@ export interface FetchedExamples {
 
 /** How a site's real solver(data) expects to receive PuzzleInputParts once loaded. */
 export type SolverInputShape =
-  | 'text' // solver(data: str) — data is the single relevant part's text (aoc, codyssi, i18n-puzzles, codingquest, systemscheck)
+  | 'text' // solver(data: str) — data is the single relevant part's text (aoc, codyssi, i18n-puzzles, codingquest, systemscheck, flipflop)
   | 'parts-dict'; // solver(data: dict[int, str]) — data is every fetched part at once (everybodycodes)
 
 export interface PuzzleProvider {

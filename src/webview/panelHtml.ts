@@ -562,24 +562,24 @@ function gridosHelpCard() {
 function solverHelpCard(shape) {
   const allParts = shape === 'parts-dict';
   const code = allParts
-    ? 'def preprocessing(data):        # optional\\n' +
-      '    return [parse(note) for note in data.values()]\\n\\n' +
+    ? 'def preprocessing(puzzle_input):  # optional\\n' +
+      '    return [parse(note) for note in puzzle_input.values()]\\n\\n' +
       'def solver(notes):\\n' +
       '    yield part_1(notes[0])\\n' +
       '    yield part_2(notes[1])\\n' +
       '    yield part_3(notes[2])'
-    : 'def preprocessing(data):        # optional\\n' +
-      '    return parse(data)\\n\\n' +
+    : 'def preprocessing(puzzle_input):  # optional\\n' +
+      '    return parse(puzzle_input)\\n\\n' +
       'def solver(data):\\n' +
       '    yield part_1(data)\\n' +
       '    yield part_2(data)';
   const points = allParts
     ? [
-        ['<code>data</code> holds every unlocked part at once: <code>{1: "…", 2: "…", 3: "…"}</code>.'],
+        ['<code>puzzle_input</code> holds every unlocked part at once: <code>{1: "…", 2: "…", 3: "…"}</code>.'],
         ['What <code>preprocessing()</code> returns is one argument, unless <code>solver()</code> declares several: a tuple or list then becomes <code>solver(*data)</code>.'],
       ]
     : [
-        ['<code>data</code> is the selected part\\'s input, as text.'],
+        ['<code>puzzle_input</code> is the selected part\\'s input, as text.'],
         ['If <code>preprocessing()</code> returns a tuple, it\\'s unpacked: <code>solver(*data)</code>. A list is too when <code>solver()</code> declares several arguments.'],
       ];
   points.push(

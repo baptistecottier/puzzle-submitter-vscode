@@ -1,7 +1,7 @@
 # Puzzle Submitter
 
 Submit puzzle answers to Advent of Code, Everybody Codes, Codyssi, i18n-puzzles,
-Coding Quest and Systems Check without leaving VS Code — works with a solution in any language (type or
+Coding Quest, Systems Check and FlipFlop Codes without leaving VS Code — works with a solution in any language (type or
 paste the answer, or point `puzzleSubmitter.runCommand` at any script that prints one),
 with an optional built-in runner for Python solutions specifically (see
 [Writing a Python solution](#writing-a-python-solution)). Everybody Codes' GridOS
@@ -12,21 +12,22 @@ scored exactly as on the site, and can be submitted from the panel (see [GridOS]
 
 ## Features
 
-- **Detects the puzzle from the file you have open** across all five sites — no typing
+- **Detects the puzzle from the file you have open** across all seven sites — no typing
   year/day/quest by hand unless detection fails.
 - **A sidebar panel** (Activity Bar icon) with the whole flow on one screen: puzzle
   context, input status and preview, an answer field, Submit, and what you've already
   solved in this workspace — instead of a sequence of command-palette prompts.
 - **Real submission** for Advent of Code and Everybody Codes (session-cookie auth,
-  the same unofficial APIs long-standing community tools use). The other three sites
+  the same unofficial APIs long-standing community tools use), i18n-puzzles and
+  FlipFlop Codes (their pages' own form). The other three sites
   have no known submission API, so answers are copied to the clipboard and the puzzle
   page opens instead.
-- **Fetches and caches input locally** for the two sites with an API (decrypting
+- **Fetches and caches input locally** for Advent of Code, FlipFlop Codes and Everybody Codes (decrypting
   Everybody Codes' input automatically), and for Coding Quest, whose inputs (the same for
   everyone) are files in the event's archive. For the rest, paste the input into the panel's
   input box, or use "Set Input" from the clipboard; either also overrides a fetched one.
 - **Runs a Python solution directly** — define `solver(data)` (and optionally
-  `preprocessing(data)`) in the open `.py` file and it's called for you, no wrapper
+  `preprocessing(puzzle_input)`) in the open `.py` file and it's called for you, no wrapper
   script needed. See [Writing a Python solution](#writing-a-python-solution). This is
   the one Python-specific piece of the extension — everything else (detection, fetching
   input, submitting) is language-agnostic; solving in something else just means typing
@@ -71,18 +72,18 @@ directly from [marketplace.visualstudio.com/items?itemName=baptistecottier.puzzl
 ## Writing a Python solution
 
 If your solution is a `.py` file, this extension can call it directly — no wrapper
-script needed. **`solver(data)` is the only required function.** `preprocessing(data)`
+script needed. **`solver(data)` is the only required function.** `preprocessing(puzzle_input)`
 is optional, for transforming the raw cached input before `solver()` sees it.
 
 ```python
-def preprocessing(data):       # optional — transforms the raw input text
-    return [int(n) for n in data.splitlines()]
+def preprocessing(puzzle_input):  # optional — transforms the raw input text
+    return [int(n) for n in puzzle_input.splitlines()]
 
-def solver(data):              # required — returns the answer
+def solver(data):                 # required — returns the answer
     return sum(data)
 ```
 
-This works the same way for **any of the five sites** — it's the one Python-specific
+This works the same way for **any of the seven sites** — it's the one Python-specific
 piece of the extension. Solving in another language just means typing the answer in,
 or pointing `puzzleSubmitter.runCommand` at your own script.
 
@@ -135,6 +136,33 @@ EXAMPLE_PARAMS = {"w": 11, "h": 7}   # the example's grid; the real one is 101 x
 def solver(robots, w=101, h=103):
     ...
 ```
+
+### Other languages
+
+Set `puzzleSubmitter.runCommand` and a solution in another language (`.rs`, `.go`, `.js`,
+`.c`, `.java`, … ) runs like a Python one: the panel's **Run**, **Run on Examples** and
+run-on-save, the tree's **Run All Parts**, **Sync** and timings, and the command palette.
+The program reads the puzzle input from **stdin** and prints the answer as the **last
+non-empty line** of stdout; earlier lines are its prints (shown with the **prints**
+checkbox). Its stderr, a compiler's messages for instance, is only shown if it fails.
+
+```
+puzzleSubmitter.runCommand = cargo run -q --release --bin {year}-{day:02}
+```
+
+- A program that solves both parts at once can print them as one tuple, `(a, b)`, as its
+  last line: turn on `puzzleSubmitter.runCommandAllParts` and part 2 takes the second value.
+- Python files keep using the Python runner; the command is for the other source files. A
+  puzzle with both a `.py` and, say, a `.rs` file runs through the command, and the tree
+  shows the `.rs` one.
+- The command runs from the workspace root, with the same timeout as Python
+  (`puzzleSubmitter.solverTimeoutSeconds`), and a timeout or **Cancel** stops the whole
+  process group.
+- The time recorded for the scoreboard is the command's whole run, so a command that
+  builds first (`cargo run`) counts the build. Build once and run the binary
+  (`target/release/{year}-{day:02}`) for a time of the solution alone.
+- An example run sets `PUZZLE_EXAMPLE=1`, and `PUZZLE_EXTRA` to the example's extra values
+  (JSON), for the programs that need fewer iterations or the like.
 
 ## Sidebar panel
 
@@ -329,7 +357,7 @@ scores exactly as on everybody.codes:
   (the extension only knows what it's seen you submit itself, so it can guess wrong).
   Then it gets an answer — typed, from a configured command, or (on a `.py` file, any
   site) by running the file's own `preprocessing()`/`solver()` directly — and submits it.
-- **Puzzle Submitter: Fetch Input** — aoc/everybodycodes/Systems Check/i18n-puzzles, and Coding Quest from its
+- **Puzzle Submitter: Fetch Input** — aoc/everybodycodes/Systems Check/i18n-puzzles/FlipFlop Codes, and Coding Quest from its
   archive (no token; 2022 day 10's input is an image, downloaded to
   `.puzzle-submitter/codingquest-files/2022-day_10.png` — your solver gets that path as its
   input, relative to the workspace root, which is where solvers run; 2024 day 8 has no
@@ -363,8 +391,9 @@ scores exactly as on everybody.codes:
 
 | Setting | Scope | Purpose |
 |---|---|---|
-| `puzzleSubmitter.site` | workspace | Which puzzle site this workspace submits to: one of `aoc`, `everybodycodes`, `codyssi`, `i18n-puzzles`, `codingquest`, `systemscheck`. Left unset, you'll be asked (and it's saved for you) the first time you run a command or open the panel. |
-| `puzzleSubmitter.runCommand` | workspace | Optional shell command that prints an answer to stdout, offered as an alternative to typing it. Placeholders: `${year}`, `${day}`, `${part}`, `${file}`. The **last non-empty line of stdout** is used, then shown to you to confirm/edit before it's submitted. Generic — not wired up to this project's own `aocp`/`ec.py`/etc. scripts, since those print decorated multi-line/scoreboard output rather than a bare answer; point it at a script that prints just the answer, e.g. `python3 ${file}`. |
+| `puzzleSubmitter.site` | workspace | Which puzzle site this workspace submits to: one of `aoc`, `everybodycodes`, `codyssi`, `i18n-puzzles`, `codingquest`, `systemscheck`, `flipflop`. Left unset, you'll be asked (and it's saved for you) the first time you run a command or open the panel. |
+| `puzzleSubmitter.runCommandAllParts` | workspace | For a program that prints every part's answer on its last line as `(a, b)` or `[a, b]` — a Rust `{:?}` of a tuple, say. The part being run takes its own element (part 2 → the second), and a quoted element loses its quotes. Off by default, since an answer can itself look like `(3,4)`. |
+| `puzzleSubmitter.runCommand` | workspace | Shell command that runs a solution **not written in Python** (see [Other languages](#other-languages)). The puzzle's input goes to its stdin, the **last non-empty line of stdout** is the answer, and any lines before it are the solution's prints. Placeholders: `{year}`, `{day}`, `{part}`, `{file}` (`${year}` works too); `{day:02}` pads to two digits. E.g. `cargo run -q --release --bin {year}-{day:02}`. |
 | `puzzleSubmitter.contact` | global | Your email or GitHub URL, sent in the `User-Agent` of Advent of Code requests. AoC's documented automation etiquette asks scripts to identify themselves this way, so the site owner can reach you if something misbehaves. |
 | `puzzleSubmitter.pythonPath` | workspace | Interpreter used by "Run solver() from this file". Left unset, this workspace's `.venv/bin/python` is used if present, else `python3` on PATH. |
 | `puzzleSubmitter.solverTimeoutSeconds` | workspace | How long a single `preprocessing()`/`solver()` run is allowed before it's killed. Default `60`. Matters most for bulk runs (Run All Quests, Sync with Site), where one hung or infinite-looping solution shouldn't be able to stall the whole run. GridOS programs aren't affected: they stop at the part's own step limit, as on the site. |
@@ -378,6 +407,8 @@ scores exactly as on everybody.codes:
   used to fetch your input.
 - **i18n-puzzles**: copy the `sessionid` cookie's value from `i18n-puzzles.com`. It's
   used to fetch your input and submit your answers.
+- **FlipFlop Codes**: copy the `PHPSESSID` cookie's value from `flipflop.codes`, once logged
+  in. It's used to fetch your input and submit your answers.
 - **Codyssi / Coding Quest**: no token needed — these have no known
   submission API, so there's nothing to authenticate.
 
@@ -398,6 +429,11 @@ scores exactly as on everybody.codes:
   `missions/mission_NN.py`. Fetch Input reads your input with your session cookie; Submit
   copies your answer and opens the mission page. Inputs are personal and its terms ask that
   they aren't republished, so keep `.puzzle-submitter/` out of git.
+- **FlipFlop Codes** (`flipflop.codes`) has no API, so Submit posts the puzzle page's own
+  answer form. Solutions go in `year_YYYY/puzzle_NN/puzzle_NN.py`. That form always goes to
+  the first part you haven't solved, so Submit reads the page first and sends nothing if you
+  picked another part. The right and wrong replies were checked on the site's demo puzzle; the
+  cooldown's wording hasn't been seen, so it may show as an unrecognized result.
 - **i18n-puzzles** has no API either, so Submit posts the puzzle page's own answer form
   with your `sessionid` cookie. Only the wrong-answer reply ("That is not the correct
   answer.") has been seen for real; a reply saying "correct" without "not" counts as

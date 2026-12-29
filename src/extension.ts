@@ -8,8 +8,10 @@ import { PuzzleTreeProvider, TreeNode } from './tree/puzzleTreeProvider';
 import { getToken, requireToken, clearToken } from './core/auth';
 import { changeToken, pickTokenChange } from './core/accountSwitch';
 import { getConfiguredRunCommand, runCommandForAnswer } from './core/runCommand';
-import { resolvePythonInterpreter, resolveSolverTimeoutSeconds } from './core/pythonInterpreter';
-import { canRunSolver, runPythonSolver } from './core/pythonRunner';
+import { resolveSolverRunner, resolveSolverTimeoutSeconds } from './core/pythonInterpreter';
+import { canRunSolver } from './core/pythonRunner';
+import { runSolver } from './core/solverRunner';
+import { isExternalSolution } from './core/externalRunner';
 import { maxPartFor } from './core/puzzleParts';
 import { ensureLocalInput } from './core/ensureInput';
 import { inputFileSaver, readLocalInput, siteInputPath, writeLocalInput } from './core/localInput';
@@ -101,9 +103,8 @@ async function runSolverForAnswer(
     );
     return undefined;
   }
-  const pythonPath = resolvePythonInterpreter(folder);
-  const { parts } = await runPythonSolver(
-    pythonPath,
+  const { parts } = await runSolver(
+    resolveSolverRunner(folder, editor.document.uri.fsPath, ctx),
     editor.document.uri.fsPath,
     inputParts,
     provider.solverInputShape,
@@ -126,7 +127,10 @@ async function resolveAnswer(
 ): Promise<string | undefined> {
   const label = `Answer — ${provider.label}${ctx.group ? ' ' + ctx.group : ''} ${ctx.index} part ${ctx.part}`;
   const template = getConfiguredRunCommand(folder);
-  const solverEligible = canRunSolver(provider, ctx, editor.document.uri.fsPath);
+  const solverEligible = canRunSolver(provider, ctx, editor.document.uri.fsPath, template);
+  // For a file in another language the command is the solver: it gets the input, so it's
+  // offered as that, not a second time as a command without one.
+  const commandIsSolver = solverEligible && isExternalSolution(editor.document.uri.fsPath);
 
   if (!template && !solverEligible) {
     return vscode.window.showInputBox({ title: label, ignoreFocusOut: true });
@@ -134,8 +138,10 @@ async function resolveAnswer(
 
   const choice = await vscode.window.showQuickPick(
     [
-      ...(solverEligible ? [{ label: '$(play) Run solver() from this file', id: 'solver' as const }] : []),
-      ...(template ? [{ label: '$(terminal) Run configured command', detail: template, id: 'run' as const }] : []),
+      ...(solverEligible
+        ? [{ label: commandIsSolver ? '$(play) Run the configured command' : '$(play) Run solver() from this file', detail: commandIsSolver ? template : undefined, id: 'solver' as const }]
+        : []),
+      ...(template && !commandIsSolver ? [{ label: '$(terminal) Run configured command', detail: template, id: 'run' as const }] : []),
       { label: '$(edit) Type the answer', id: 'manual' as const },
     ],
     { title: 'How do you want to provide the answer?' }
@@ -312,7 +318,7 @@ async function runSolverCommand(context: vscode.ExtensionContext): Promise<void>
   if (!ctx) return;
   if (await redirectGridos(provider, ctx)) return;
 
-  if (!canRunSolver(provider, ctx, editor.document.uri.fsPath)) {
+  if (!canRunSolver(provider, ctx, editor.document.uri.fsPath, getConfiguredRunCommand(folder))) {
     vscode.window.showErrorMessage(`Puzzle Submitter: no solver() detected for this file — it needs preprocessing()/solver() and a cached or fetchable input.`);
     return;
   }
@@ -443,7 +449,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.onDidChangeActiveTextEditor((editor) => refreshAll(editor)),
     vscode.workspace.onDidSaveTextDocument((document) => view.onDidSave(document)),
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration('puzzleSubmitter.site')) refreshAll();
+      // runCommand decides which files are puzzles' solutions (the tree scans for them)
+      if (e.affectsConfiguration('puzzleSubmitter.site') || e.affectsConfiguration('puzzleSubmitter.runCommand')) refreshAll();
     })
   );
 

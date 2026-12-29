@@ -30,6 +30,7 @@
     "i18n-puzzles",
     "coding quest",
     "systems check",
+    "flipflop codes",
     "puzzle",
     "python"
   ],
@@ -207,7 +208,8 @@
             "codyssi",
             "i18n-puzzles",
             "codingquest",
-            "systemscheck"
+            "systemscheck",
+            "flipflop"
           ],
           "enumDescriptions": [
             "Advent of Code",
@@ -215,7 +217,8 @@
             "Codyssi",
             "i18n-puzzles",
             "Coding Quest",
-            "Systems Check"
+            "Systems Check",
+            "FlipFlop Codes"
           ],
           "scope": "window",
           "description": "Which puzzle site this workspace submits to. Left unset, you'll be asked the first time you run a command."
@@ -224,7 +227,13 @@
           "type": "string",
           "default": "",
           "scope": "window",
-          "description": "Optional shell command that prints an answer to stdout, offered as an alternative to typing the answer manually. Placeholders: ${year}, ${day}, ${part}, ${file}. The last non-empty line of stdout is used as the answer."
+          "description": "Shell command that runs your solution when it is not written in Python (Rust, Go, …): the puzzle input is sent to its stdin and the last non-empty line of stdout is the answer, anything before it counts as prints. Placeholders: {year}, {day}, {part}, {file} (also written ${year}, …); {day:02} pads to two digits. Example: cargo run -q --release --bin {year}-{day:02}. Python files still run through the Python runner. Makes the Run buttons, Run on Examples, Run All Parts, Sync and the timings work on those files."
+        },
+        "puzzleSubmitter.runCommandAllParts": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "For a program that solves every part in one go: its last line of output holds all the answers, as (a, b) or [a, b], and the one for the part being run is taken from it (a Rust println!(\"{:?}\", (part1, part2)), say)."
         },
         "puzzleSubmitter.contact": {
           "type": "string",

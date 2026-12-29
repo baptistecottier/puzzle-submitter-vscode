@@ -92,7 +92,7 @@ test('scaffoldFileContent includes a docstring header and a minimal preprocessin
   const content = scaffoldFileContent(aocProvider, ctx({ group: '2026', index: '5' }));
   assert.match(content, /Advent of Code - 2026 - Day 5/);
   assert.match(content, /https:\/\/adventofcode\.com\/2026\/day\/5/);
-  assert.match(content, /def preprocessing\(data\):/);
+  assert.match(content, /def preprocessing\(puzzle_input\):/);
   assert.match(content, /def solver\(data\):/);
   assert.match(content, /raise NotImplementedError/);
 });
